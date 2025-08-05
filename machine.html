@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MaintainX - Machine Health</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { background: #f4f6f9; }
+    .status-box {
+      font-size: 2rem; font-weight: bold; padding: 15px; border-radius: 10px;
+    }
+    .status-normal { background: #28a745; color: white; }
+    .status-warning { background: #ffc107; color: black; }
+    .status-failure { background: #dc3545; color: white; }
+  </style>
+</head>
+<body class="p-4">
+  <h1 class="text-center mb-4">MaintainX - Machine Health</h1>
+
+  <div class="container">
+    <div id="statusBox" class="status-box text-center mb-4">Loading...</div>
+
+    <!-- Key Metrics -->
+    <div class="row text-center mb-4">
+      <div class="col-md-3"><div class="card p-3"><h6>Machine ID</h6><h4 id="machineID">--</h4></div></div>
+      <div class="col-md-3"><div class="card p-3"><h6>Type</h6><h4 id="machineType">--</h4></div></div>
+      <div class="col-md-3"><div class="card p-3"><h6>Temperature (°C)</h6><h4 id="machineTemp">--</h4></div></div>
+      <div class="col-md-3"><div class="card p-3"><h6>Vibration (mm/s)</h6><h4 id="machineVibration">--</h4></div></div>
+    </div>
+
+    <!-- Charts -->
+    <div class="card p-3 mb-4">
+      <h4 class="text-center">Temperature Trend</h4>
+      <canvas id="tempChart"></canvas>
+    </div>
+
+    <div class="card p-3 mb-4">
+      <h4 class="text-center">Vibration Trend</h4>
+      <canvas id="vibrationChart"></canvas>
+    </div>
+
+    <div class="card p-3 mb-4">
+      <h4 class="text-center">Failure Status Trend</h4>
+      <canvas id="failureChart"></canvas>
+    </div>
+
+    <div class="text-center">
+      <a href="machines.html" class="btn btn-secondary">⬅ Back to All Machines</a>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = "https://nn1em3l4mj.execute-api.eu-north-1.amazonaws.com/data";
+    const params = new URLSearchParams(window.location.search);
+    const machineID = params.get("id");
+
+    let tempChart, vibrationChart, failureChart;
+
+    async function fetchData() {
+      try {
+        const res = await fetch(API_URL);
+        const data = await res.json();
+        const machineData = data.filter(m => m.Machine_ID === machineID);
+        if (machineData.length > 0) updatePage(machineData);
+      } catch (err) {
+        console.error("Error fetching data:", err);
+      }
+    }
+
+    function updatePage(machineData) {
+      const latest = machineData[machineData.length - 1];
+
+      document.getElementById("machineID").textContent = latest.Machine_ID;
+      document.getElementById("machineType").textContent = latest.Machine_Type;
+      document.getElementById("machineTemp").textContent = latest.Temperature_C;
+      document.getElementById("machineVibration").textContent = latest.Vibration_mm_s;
+
+      const statusBox = document.getElementById("statusBox");
+      if (latest.Failure_Label === "Normal") {
+        statusBox.textContent = "✅ Machine Healthy";
+        statusBox.className = "status-box status-normal";
+      } else if (latest.Failure_Label === "Warning") {
+        statusBox.textContent = "⚠️ Warning - Check Soon!";
+        statusBox.className = "status-box status-warning";
+      } else {
+        statusBox.textContent = "❌ Failure Detected!";
+        statusBox.className = "status-box status-failure";
+      }
+
+      updateCharts(machineData);
+    }
+
+    function updateCharts(machineData) {
+      const labels = machineData.map(m => m.Timestamp);
+      const temps = machineData.map(m => m.Temperature_C);
+      const vibes = machineData.map(m => m.Vibration_mm_s);
+      const failures = machineData.map(m => m.Failure_Label === "Failure" ? 1 : 0);
+
+      if (tempChart) tempChart.destroy();
+      if (vibrationChart) vibrationChart.destroy();
+      if (failureChart) failureChart.destroy();
+
+      tempChart = new Chart(document.getElementById("tempChart"), {
+        type: "line",
+        data: { labels, datasets: [{ label: "Temperature (°C)", data: temps, borderColor: "red", fill: false }] }
+      });
+
+      vibrationChart = new Chart(document.getElementById("vibrationChart"), {
+        type: "line",
+        data: { labels, datasets: [{ label: "Vibration (mm/s)", data: vibes, borderColor: "blue", fill: false }] }
+      });
+
+      failureChart = new Chart(document.getElementById("failureChart"), {
+        type: "bar",
+        data: { labels, datasets: [{ label: "Failure Detected (1=Yes)", data: failures, backgroundColor: "orange" }] }
+      });
+    }
+
+    fetchData();
+    setInterval(fetchData, 5000);
+  </script>
+</body>
+</html>
